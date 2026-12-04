@@ -8,7 +8,7 @@ import {eq} from 'drizzle-orm';
 import {integer,sqliteTable,text} from 'drizzle-orm/sqlite-core';
 import {z} from 'zod';
 import {bank,byId,reservedBank,similarQuestions} from './bank';
-import {causes,dateKey,defaults,domainOf,objectives,percent,TEST_SIZE,type Mode,type Settings,type Session} from './catalog';
+import {causes,dateKey,defaults,domainOf,objectives,percent,TEST_SIZE,LESSON_CHECK_SIZE,type Mode,type Settings,type Session} from './catalog';
 import {dailyRandom,dueWeight,intervals,quotas,score,shuffle,spaced,summarize,type Evidence} from './engine';
 import {cards,coverageMap} from './academy';
 import {coachingBudget,dailyPlan,masteryEvidence,recoveredObjectives,reviewCard,type CardReview} from './learning';
@@ -20,7 +20,7 @@ const causeSchema=z.number().int().min(0).max(causes.length-1);
 const storedAnswer=z.object({choice:z.array(z.string()),confidence:z.number().int().min(0).max(3),seconds:z.number().int().min(0).max(3600),at:z.number().int().positive().optional(),reflection:reflectionSchema.optional(),cause:causeSchema.optional()});
 const modeSchema=z.enum(['initial','quick','domain','mock','adaptive','review','daily','timed','survival']);
 const examKindSchema=z.enum(['independent','mixed','repeat','diagnostic']);
-const sessionSchema=z.object({id:z.uuid(),mode:modeSchema,examKind:examKindSchema.optional(),questions:z.array(z.object({id:z.string(),choices:z.array(z.object({id:z.string()}))})).min(1).max(50),answers:z.record(z.string(),storedAnswer),flags:z.array(z.string()),position:z.number().int().min(0),started:z.number().int().positive(),deadline:z.number().int().positive().nullable(),finished:z.number().int().positive().nullable()});
+const sessionSchema=z.object({id:z.uuid(),mode:modeSchema,examKind:examKindSchema.optional(),lessonObjective:z.number().int().min(0).max(11).optional(),questions:z.array(z.object({id:z.string(),choices:z.array(z.object({id:z.string()}))})).min(1).max(50),answers:z.record(z.string(),storedAnswer),flags:z.array(z.string()),position:z.number().int().min(0),started:z.number().int().positive(),deadline:z.number().int().positive().nullable(),finished:z.number().int().positive().nullable()});
 export const cardRating=z.object({id:z.number().int().min(0).max(cards.length-1),rating:z.number().int().min(0).max(3),request:z.uuid()});
 const reviewRecord=cardRating.extend({at:z.number().int().positive(),due:z.number().int().positive(),step:z.number().int().min(0).max(5)});
 const snapshots=z.object({version:z.union([z.literal(1),z.literal(2)]),settings:settingsSchema,sessions:z.array(sessionSchema).max(20000),reviews:z.array(reviewRecord).max(100000).optional()});
@@ -122,7 +122,7 @@ function snapshot(s:Session):Session{
   if(!s.finished)return {...s,answers};
   const earlier=all().filter(t=>t.id!==s.id&&t.started<s.started);
   const seen=new Set(earlier.flatMap(t=>Object.keys(t.answers)));
-  const comparison=earlier.filter(t=>t.mode===s.mode&&t.finished&&t.finished<=s.started&&t.questions.length===s.questions.length).sort((a,b)=>b.finished!-a.finished!)[0];
+  const comparison=earlier.filter(t=>t.mode===s.mode&&t.lessonObjective===s.lessonObjective&&t.finished&&t.finished<=s.started&&t.questions.length===s.questions.length).sort((a,b)=>b.finished!-a.finished!)[0];
   const breakdown=(values:number[],index:(q:Session['questions'][number])=>number)=>values.map(i=>{
     const questions=s.questions.filter(q=>index(q)===i);
     return {index:i,total:questions.length,correct:questions.filter(q=>answers[q.id]?.feedback?.correct).length};
@@ -187,7 +187,8 @@ export function dashboard(){
     })};
   });
   const independentAvailable=[40,50].filter(count=>!!independentSelection([...examItems.values()],count,distinct,()=>.5));
-  return {settings:profile,plan,map,coach,recovered,trend:[0,7,14,30].map(progressAt),cardQueue,independentAvailable,active:list.filter(s=>!s.finished).sort((a,b)=>b.started-a.started).map(s=>({id:s.id,mode:s.mode,count:Object.keys(s.answers).length,total:s.questions.length})),stats,errors,bank:bank.length,reserved:reservedBank.length,reviewed:[...examItems.values()].filter(q=>q.reviewed).length,reviewCandidates,review:[...mastery.values()].filter(m=>m.failed&&m.step<2||m.due<=now).length,history:list.filter(s=>s.finished).slice(0,8).map(s=>({id:s.id,score:result(s),mode:s.mode})),dailyDone:list.some(s=>s.mode==='daily'&&dateKey(s.started)===dateKey()&&s.finished)};
+  const repeatAvailable=[40,50].filter(count=>list.some(s=>s.mode==='mock'&&s.finished&&s.questions.length===count));
+  return {settings:profile,plan,map,coach,recovered,trend:[0,7,14,30].map(progressAt),cardQueue,independentAvailable,repeatAvailable,active:list.filter(s=>!s.finished).sort((a,b)=>b.started-a.started).map(s=>({id:s.id,mode:s.mode,count:Object.keys(s.answers).length,total:s.questions.length})),stats,errors,bank:bank.length,reserved:reservedBank.length,reviewed:[...examItems.values()].filter(q=>q.reviewed).length,reviewCandidates,review:[...mastery.values()].filter(m=>m.failed&&m.step<2||m.due<=now).length,history:list.filter(s=>s.finished).slice(0,8).map(s=>({id:s.id,score:result(s),mode:s.mode})),dailyDone:list.some(s=>s.mode==='daily'&&dateKey(s.started)===dateKey()&&s.finished)};
 }
 export function exportReport(){
   const {map}=dashboard();
@@ -195,7 +196,7 @@ export function exportReport(){
   return ['Objetivo,Estado,Dominio,Preguntas distintas,Aciertos recientes,Retención',...map.map(m=>line([m.lesson,m.status,m.value,m.distinct,m.accuracy,m.retained]))].join('\r\n');
 }
 const examItems=new Map([...byId].map(([id,entry])=>[id,{id,objective:entry.question.objective,family:entry.family,reviewed:entry.validation==='revisada',reserved:entry.reserved}]));
-export const startSchema=z.object({mode:modeSchema,domain:z.number().int().min(0).max(2).optional(),objective:z.number().int().min(0).max(11).optional(),difficulty:z.number().int().min(1).max(3).optional(),minutes:z.number().int().min(1).max(120).optional(),count:z.union([z.literal(40),z.literal(50)]).optional(),coached:z.boolean().optional(),examKind:examKindSchema.optional(),transfer:z.string().optional()});
+export const startSchema=z.object({mode:modeSchema,domain:z.number().int().min(0).max(2).optional(),objective:z.number().int().min(0).max(11).optional(),difficulty:z.number().int().min(1).max(3).optional(),minutes:z.number().int().min(1).max(120).optional(),count:z.union([z.literal(40),z.literal(50)]).optional(),coached:z.boolean().optional(),lessonCheck:z.boolean().optional(),examKind:examKindSchema.optional(),transfer:z.string().optional()});
 export function start(input:z.infer<typeof startSchema>){
   const {mode,domain,objective,difficulty}=input;
   const list=all().map(s=>settle(s));
@@ -204,9 +205,11 @@ export function start(input:z.infer<typeof startSchema>){
   const {mastery,rows}=history(list);
   const transfer=input.transfer&&byId.get(input.transfer);
   if(input.transfer&&(!transfer||transfer.reserved||mode!=='adaptive'))throw new Error('Ejercicio de transferencia no disponible.');
-  const count=transfer?1:mode==='mock'?input.count??TEST_SIZE:mode==='adaptive'&&input.coached?Math.min(TEST_SIZE,coachingBudget(settings().minutes).practice):TEST_SIZE;
+  const lessonObjective=input.lessonCheck?objective:undefined;
+  if(input.lessonCheck&&(mode!=='adaptive'||lessonObjective===undefined||transfer))throw new Error('Selecciona un objetivo para comprobar la lección.');
+  const count=input.lessonCheck?LESSON_CHECK_SIZE:transfer?1:mode==='mock'?input.count??TEST_SIZE:mode==='adaptive'&&input.coached?Math.min(TEST_SIZE,coachingBudget(settings().minutes).practice):TEST_SIZE;
   const examKind=mode==='mock'?input.examKind??'mixed':mode==='initial'?'diagnostic':undefined;
-  const pool=bank.map(b=>b.question).filter(q=>mode!=='domain'||domain===undefined||domainOf(q.objective)===domain);
+  const pool=bank.map(b=>b.question).filter(q=>lessonObjective!==undefined?q.objective===lessonObjective:mode!=='domain'||domain===undefined||domainOf(q.objective)===domain);
   const random=mode==='daily'?dailyRandom(dateKey()):Math.random;
   const shuffled=shuffle(pool,random);
   const priority=(id:string,objective:number,difficulty:number)=>{
@@ -220,11 +223,7 @@ export function start(input:z.infer<typeof startSchema>){
   if(mode==='mock'||mode==='initial'||mode==='daily'){
     const q=quotas(count);
     const ordered=mode==='mock'?[...shuffled].sort((a,b)=>(mastery.get(a.id)?.attempts??0)-(mastery.get(b.id)?.attempts??0)):shuffled;
-    const exposed=new Set(list.filter(s=>s.mode==='mock').flatMap(s=>s.questions.map(q=>q.id)));
-    selected=shuffle(q.flatMap((n,i)=>{
-      const reserve=examKind==='mixed'?shuffle(reservedBank.filter(x=>domainOf(x.question.objective)===i&&!exposed.has(x.question.id)),random).slice(0,[1,2,2][i]).map(x=>x.question):[];
-      return [...reserve,...ordered.filter(x=>domainOf(x.objective)===i).slice(0,n-reserve.length)];
-    }),random);
+    selected=shuffle(q.flatMap((n,i)=>ordered.filter(x=>domainOf(x.objective)===i).slice(0,n)),random);
   }
   if(examKind==='independent'){
     const seen=new Set(list.flatMap(s=>s.questions.map(q=>examItems.get(q.id)!.family)));
@@ -247,7 +246,7 @@ export function start(input:z.infer<typeof startSchema>){
   selected=selected.slice(0,count);
   if(selected.length!==count)throw new Error('Este modo necesita '+count+' preguntas originales distintas.');
   const now=Date.now(),duration=input.minutes??(mode==='mock'||mode==='initial'?45:mode==='timed'?30:0);
-  const s:Session={id:randomUUID(),mode,examKind,questions:selected.map(q=>({...q,choices:shuffle(q.choices,random)})),flags:[],answers:{},position:0,started:now,deadline:duration?now+duration*60000:null,finished:null};
+  const s:Session={id:randomUUID(),mode,examKind,lessonObjective,questions:selected.map(q=>({...q,choices:shuffle(q.choices,random)})),flags:[],answers:{},position:0,started:now,deadline:duration?now+duration*60000:null,finished:null};
   save(s);
   return snapshot(s);
 }

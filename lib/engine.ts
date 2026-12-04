@@ -47,11 +47,11 @@ export function summarize(rows:Evidence[],tests:{mode:string;score:number;finish
   ];
   const readiness=Math.round(components.reduce((sum,c)=>sum+c.weight*c.value/100,0));
   const requirements=[
-    {text:'Completa tres simulacros íntegramente independientes recientes ('+independent.length+'/3)',met:independent.length>=3},
+    {text:'Completa tres simulacros independientes en los últimos 30 días ('+independent.length+'/3)',met:independent.length>=3},
     {text:'Alcanza el 85 % en cada uno de esos tres simulacros',met:independent.length===3&&independent.every(t=>t.score>=85)},
     {text:'Alcanza el 80 % en cada dominio en simulacros recientes',met:mockDomainRates.every(value=>value>=80)},
     {text:'Evalúa todos los grupos de objetivos (actual '+coverage+' %)',met:coverage===100},
-    {text:'Alcanza el 80 % al primer intento en preguntas distintas (actual '+rate(first)+' %)',met:first.length>=TEST_SIZE&&rate(first)>=80},
+    {text:'Alcanza el 80 % al primer intento con al menos '+TEST_SIZE+' preguntas distintas ('+first.length+' practicadas, '+rate(first)+' % de aciertos)',met:first.length>=TEST_SIZE&&rate(first)>=80},
     {text:'Demuestra retención en al menos diez preguntas en días distintos ('+mastered+'/10)',met:mastered>=10},
     {text:'Responde todas las preguntas de esos simulacros dentro del tiempo',met:independent.length===3&&independent.every(t=>t.onTime)}
   ];

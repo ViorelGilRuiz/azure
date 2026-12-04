@@ -31,11 +31,16 @@ export async function GET(req:Request){
     return read(params);
   }catch(error){return errorReply(error);}
 }
-function write(raw:string){
+function write(raw:string,compactAnswer:boolean){
     const parsed=requestSchema.parse(JSON.parse(raw));
     switch(parsed.action){
       case 'start': return NextResponse.json(start(parsed.value),{headers:noStore});
-      case 'change': return NextResponse.json(change(parsed.value),{headers:noStore});
+      case 'change': {
+        const session=change(parsed.value);
+        const {answers,flags,position}=session;
+        const body=compactAnswer&&!session.finished&&parsed.value.answer?{answers,flags,position}:session;
+        return NextResponse.json(body,{headers:noStore});
+      }
       case 'settings': updateSettings(parsed.value);break;
       case 'card': rateCard(parsed.value);break;
       case 'import': importProgress(parsed.value);break;
@@ -49,11 +54,12 @@ export async function POST(req:Request){
     if(cloud)validateOrigin(req);
     else if(origin&&new URL(origin).host!==req.headers.get('host'))throw new CloudError(403,'Origen no permitido.');
     const raw=await req.text();
+    const compactAnswer=new URL(req.url).searchParams.has('answerReceipt');
     if(raw.length>8*1024*1024)throw new CloudError(413,'El archivo supera el límite de importación.');
     if(cloud){
-      const result=await cloudProgress(req,()=>write(raw));
+      const result=await cloudProgress(req,()=>write(raw,compactAnswer));
       return applyTokens(result.value,result.tokens);
     }
-    return write(raw);
+    return write(raw,compactAnswer);
   }catch(error){return errorReply(error);}
 }

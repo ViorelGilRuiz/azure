@@ -20,7 +20,7 @@ El lanzador instala dependencias y compila si faltan. La primera instalación re
 - **Preparación.** El plan se recalcula con la fecha, la dedicación y los temas débiles. Mantiene una lista de conceptos pendientes. La fecha inicial es el 25 de diciembre de 2026 y la dedicación inicial es de 45 minutos.
 - **Recuperación.** Los informes muestran el rendimiento por dominio y objetivo, el tiempo, los errores recurrentes y el nivel de confianza. Desde las correcciones puedes clasificar errores, abrir la microlección y resolver un ejercicio de transferencia.
 - **Memoria.** Treinta y ocho tarjetas de recuperación activa con historial SQLite. Los intervalos se ajustan con cuatro calificaciones. Las preguntas de test también alimentan el repaso de errores.
-- **Evaluación.** 189 preguntas de práctica y 34 reservadas. Los simulacros de 40 o 50 preguntas combinan preguntas reservadas no expuestas, cuando hay, con otras elegidas según los pesos de examen. El temporizador persiste y las soluciones se muestran tras la entrega.
+- **Evaluación.** 189 preguntas de práctica y 34 reservadas. Los simulacros mixtos de 40 o 50 preguntas usan el banco de práctica y distribuyen las preguntas según los pesos del examen. El temporizador persiste y las soluciones se muestran tras la entrega.
 - **Aplicación profesional.** Cinco simulaciones educativas locales sobre SMB, hospedaje web, protección de recursos, redundancia y VPN. No crean recursos en Azure.
 - **Analítica.** Aciertos en preguntas nuevas y repetidas, retención, adaptación por objetivo, informe de siete días y exportación CSV. Exam Readiness desglosa simulacros, dominio, retención, preguntas nuevas y tiempo. Es un criterio interno de preparación.
 
